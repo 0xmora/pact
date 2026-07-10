@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
+  <defs>
+    <radialGradient id="wax" cx="41%" cy="33%" r="78%">
+      <stop offset="0%" stop-color="#c04f44"/>
+      <stop offset="45%" stop-color="#9e352e"/>
+      <stop offset="100%" stop-color="#571412"/>
+    </radialGradient>
+  </defs>
+  <path fill="url(#wax)" d="M60 8
+    C 72 7 83 12 91 20
+    C 100 28 108 40 109 54
+    C 111 68 105 82 96 92
+    C 88 101 75 108 61 109
+    C 47 110 34 105 25 96
+    C 15 87 9 74 9 61
+    C 9 47 15 34 24 25
+    C 33 15 47 9 60 8 Z"/>
+  <circle cx="60" cy="60" r="36" fill="none" stroke="#4a100d" stroke-width="3" opacity="0.7"/>
+  <g stroke="#f4dcc9" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <path d="M50 38 L50 82"/>
+    <path d="M50 41 L63 41 C 73 41 78 46.5 78 54.5 C 78 62.5 73 68 63 68 L51 68"/>
+  </g>
+</svg>
