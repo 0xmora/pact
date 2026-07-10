@@ -8,7 +8,7 @@
 
 Signed conditional cards, settled wallet-to-wallet on **Unicity testnet2**.
 
-[Live app](https://pact-app.vercel.app) · [Unicity](https://www.unicity.network) · [Sphere wallet](https://sphere.unicity.network)
+[Live app](https://pact-neon-three.vercel.app) · [Unicity](https://www.unicity.network) · [Sphere wallet](https://sphere.unicity.network)
 
 </div>
 
@@ -21,7 +21,7 @@ Signed conditional cards, settled wallet-to-wallet on **Unicity testnet2**.
 | **Short description** | A universal builder for signed conditional cards. Giveaways, bounties, gated inboxes, paid alpha unlocks, and wallet attestations each become one card, signed by the creator's Sphere wallet, verified on every viewer's device, and settled wallet-to-wallet on Unicity testnet2. |
 | **Build path chosen** | **Sphere dApp** — a browser dApp built on Sphere Connect (`@unicitylabs/sphere-sdk`), running against Unicity **testnet2**. No backend, no custody, no demo mode. |
 | **Network** | Unicity **testnet2** (`PACT_NETWORK_ID = 4`) |
-| **Live app** | https://pact-app.vercel.app |
+| **Live app** | https://pact-neon-three.vercel.app |
 | **Agentic?** | **No.** Pact is a human-driven dApp. It contains no autonomous agent and never signs on a user's behalf. See [Agentic status](#agentic-status) for detail and for the agent-ready seam already built in. |
 | **Runs on AstridOS?** | **No.** Pact has not been built for or tested on AstridOS. See [AstridOS status](#astridos-status). |
 | **License** | MIT |
@@ -116,7 +116,7 @@ npm run preview   # serve the production build locally
 
 Pact talks to Sphere over Sphere Connect. The wallet embeds the dApp in an **iframe**, and browsers block wallet popups from `localhost`, so:
 
-1. Deploy the app (or use the [live URL](https://pact-app.vercel.app)).
+1. Deploy the app (or use the [live URL](https://pact-neon-three.vercel.app)).
 2. In Sphere, open **Developer / Dev App URL** and point it at your **HTTPS** URL.
 3. Open Pact through **Sphere Preview**. Click **Connect Sphere** and approve.
 
