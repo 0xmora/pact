@@ -12,7 +12,7 @@
   "dependencies": {
     "@noble/curves": "^2.2.0",
     "@noble/hashes": "^2.2.0",
-    "@unicitylabs/sphere-sdk": "^0.10.7",
+    "@unicitylabs/sphere-sdk": "^0.13.1",
     "react": "^19.2.7",
     "react-dom": "^19.2.7"
   },

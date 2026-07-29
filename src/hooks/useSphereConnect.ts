@@ -12,6 +12,7 @@ import {
   type DetectedTransport,
 } from '@unicitylabs/sphere-sdk/connect/browser'
 import type { WalletAsset } from '../lib/types'
+import { friendlyIntentError, notConnectedError, sphereErrorCode } from '../lib/sphereErrors'
 
 const WALLET_URL = 'https://sphere.unicity.network'
 const SESSION_STORAGE_KEY = 'pact.sphere.session.v1'
@@ -88,6 +89,24 @@ function isPublicIdentity(value: unknown): value is PublicIdentity {
 
 function isLocalHostname(hostname: string): boolean {
   return hostname === 'localhost' || hostname === '127.0.0.1'
+}
+
+/**
+ * True when the wallet speaks Connect 2.1 or later, where a lock is a state
+ * the session survives rather than a teardown.
+ *
+ * A 2.0 wallet destroys the session on lock and never emits `wallet:unlocked`,
+ * so believing it locked-but-connected would strand the user in a locked
+ * screen forever. An unknown version is treated as 2.0 for that reason.
+ */
+function supportsLockResume(protocol: string | null): boolean {
+  if (!protocol) {
+    return false
+  }
+
+  const [major, minor] = protocol.split('.')
+
+  return Number(major) > 2 || (Number(major) === 2 && Number(minor) >= 1)
 }
 
 function parseWalletAssets(result: unknown): WalletAsset[] {
@@ -210,6 +229,12 @@ function getErrorMessage(error: unknown, silent: boolean, context: ErrorContext)
     return USER_CONNECT_TIMEOUT_MESSAGE
   }
 
+  // A coded refusal came from the wallet itself and is authoritative; the text
+  // matching below only covers transport failures, which carry no code.
+  if (sphereErrorCode(error) !== undefined) {
+    return friendlyIntentError(error)
+  }
+
   const message =
     error instanceof Error
       ? error.message
@@ -262,6 +287,7 @@ export function useSphereConnect(onIncomingTransfer?: (event: IncomingTransferEv
   const [assets, setAssets] = useState<WalletAsset[]>([])
   const [isConnecting, setIsConnecting] = useState(false)
   const [isAutoConnecting, setIsAutoConnecting] = useState(false)
+  const [isWalletLocked, setIsWalletLocked] = useState(false)
   const [pendingIntent, setPendingIntent] = useState<PendingIntentKind>(null)
   const [error, setError] = useState<SphereConnectionError | null>(null)
   const connectionRef = useRef<AutoConnectResult | null>(null)
@@ -288,6 +314,7 @@ export function useSphereConnect(onIncomingTransfer?: (event: IncomingTransferEv
     setIdentity(null)
     setTransport(null)
     setAssets([])
+    setIsWalletLocked(false)
     window.localStorage.removeItem(SESSION_STORAGE_KEY)
   }, [])
 
@@ -303,6 +330,33 @@ export function useSphereConnect(onIncomingTransfer?: (event: IncomingTransferEv
       setAssets(parseWalletAssets(result))
     } catch {
       // Balance display is best-effort; sends still re-check in the wallet UI.
+    }
+  }, [])
+
+  /**
+   * Everything that needs a live (unlocked) wallet: the incoming-transfer
+   * subscription and the asset list. Run once per connect, and again after
+   * `wallet:unlocked`, because a wallet that was locked at handshake time
+   * refused both. Re-subscribing an already-armed event is a no-op host-side.
+   */
+  const hydrateSession = useCallback(async () => {
+    const activeConnection = connectionRef.current
+
+    if (!activeConnection) {
+      return
+    }
+
+    try {
+      await activeConnection.client.query('sphere_subscribe', { event: 'transfer:incoming' })
+    } catch {
+      // Live payment notices are an enhancement; core flows do not need them.
+    }
+
+    try {
+      const assetsResult = await activeConnection.client.query<unknown>('sphere_getAssets')
+      setAssets(parseWalletAssets(assetsResult))
+    } catch {
+      setAssets([])
     }
   }, [])
 
@@ -334,13 +388,50 @@ export function useSphereConnect(onIncomingTransfer?: (event: IncomingTransferEv
           ? await connectPromise
           : await withTimeout(connectPromise, USER_CONNECT_TIMEOUT_MS)
 
+        const startsLocked = nextConnection.connection.locked === true
+
         connectionRef.current = nextConnection
         setConnection(nextConnection)
         setIdentity(nextConnection.connection.identity)
         setTransport(nextConnection.transport)
+        setIsWalletLocked(startsLocked)
         window.localStorage.setItem(SESSION_STORAGE_KEY, nextConnection.connection.sessionId)
 
+        /* Connect 2.1: a lock is a state, not a teardown. The session stays
+         * alive, requests answer WALLET_LOCKED (4009), and the same session
+         * resumes on `wallet:unlocked` — so Pact must keep its sessionId and
+         * must not re-handshake. A 2.0 wallet still destroys the session on
+         * lock and never sends an unlock, so it keeps the old teardown. */
         nextConnection.client.on(WALLET_EVENTS.LOCKED, () => {
+          if (supportsLockResume(nextConnection.client.walletProtocol)) {
+            setIsWalletLocked(true)
+            setAssets([])
+            return
+          }
+
+          clearConnectionState()
+        })
+
+        /* Same session, and possibly a different wallet: "forgot password →
+         * restore from recovery phrase" installs another seed behind an
+         * origin-keyed approval. The payload's identity is authoritative. */
+        nextConnection.client.on(WALLET_EVENTS.UNLOCKED, (data) => {
+          setIsWalletLocked(false)
+
+          if (
+            isRecord(data) &&
+            'identity' in data &&
+            isPublicIdentity((data as IdentityChangeEvent).identity)
+          ) {
+            setIdentity((data as IdentityChangeEvent).identity ?? null)
+          }
+
+          void hydrateSession()
+        })
+
+        /* The teardown signal: logout, wallet deleted, session expired, or a
+         * different seed seen at unlock. Unlocking cannot cure it. */
+        nextConnection.client.on(WALLET_EVENTS.DISCONNECTED, () => {
           clearConnectionState()
         })
 
@@ -367,17 +458,9 @@ export function useSphereConnect(onIncomingTransfer?: (event: IncomingTransferEv
           }
         })
 
-        try {
-          await nextConnection.client.query('sphere_subscribe', { event: 'transfer:incoming' })
-        } catch {
-          // Live payment notices are an enhancement; core flows do not need them.
-        }
-
-        try {
-          const assetsResult = await nextConnection.client.query<unknown>('sphere_getAssets')
-          setAssets(parseWalletAssets(assetsResult))
-        } catch {
-          setAssets([])
+        // A locked wallet answers both of these 4009; the unlock handler runs them.
+        if (!startsLocked) {
+          await hydrateSession()
         }
       } catch (connectError) {
         const errorMessage = connectError instanceof Error ? connectError.message : ''
@@ -395,7 +478,7 @@ export function useSphereConnect(onIncomingTransfer?: (event: IncomingTransferEv
         setIsAutoConnecting(false)
       }
     },
-    [clearConnectionState, connectConfig],
+    [clearConnectionState, connectConfig, hydrateSession],
   )
 
   const connect = useCallback(async () => {
@@ -422,7 +505,7 @@ export function useSphereConnect(onIncomingTransfer?: (event: IncomingTransferEv
       const activeConnection = connectionRef.current
 
       if (!activeConnection || !activeConnection.client.isConnected) {
-        throw new Error('Not connected')
+        throw notConnectedError()
       }
 
       return activeConnection.client.intent<T>(action, params)
@@ -435,7 +518,7 @@ export function useSphereConnect(onIncomingTransfer?: (event: IncomingTransferEv
       const activeConnection = connectionRef.current
 
       if (!activeConnection || !activeConnection.client.isConnected) {
-        throw new Error('Not connected')
+        throw notConnectedError()
       }
 
       return activeConnection.client.query<T>(method, params)
@@ -550,6 +633,9 @@ export function useSphereConnect(onIncomingTransfer?: (event: IncomingTransferEv
     isConnected: connection !== null && identity !== null,
     isConnecting,
     isAutoConnecting,
+    /** Connected, but the wallet is locked: reads and intents answer 4009
+     *  until the user unlocks Sphere. The session is intact throughout. */
+    isWalletLocked,
     pendingIntent,
     identity,
     transport,

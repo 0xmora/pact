@@ -1470,6 +1470,21 @@
   border-radius: var(--radius-input);
 }
 
+.locked-banner {
+  margin: 0 0 16px;
+  padding: 11px 18px;
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: var(--vault);
+  background: var(--vault-soft);
+  border: 1px solid color-mix(in srgb, var(--vault) 25%, transparent);
+  border-radius: var(--radius-input);
+}
+
+.locked-banner strong {
+  font-weight: 600;
+}
+
 .form-warning {
   padding: 10px 14px;
   font-size: 13.5px;

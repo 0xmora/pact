@@ -32,6 +32,7 @@ import { amountCaption, templateLabel } from '../lib/templates'
 import { isAllowedImage, uploadScreenshot } from '../lib/upload'
 import { LinkText } from './LinkText'
 import { verifySignedMessage } from '../lib/verify'
+import { friendlyIntentError } from '../lib/sphereErrors'
 
 type DetailModalProps = {
   card: PactCard
@@ -61,28 +62,6 @@ type DetailModalProps = {
   onRequestDelete: () => void
   onFilterCreator: (pubkey: string, label: string) => void
   onToast: (message: string) => void
-}
-
-function friendlyIntentError(error: unknown): string {
-  const message = error instanceof Error ? error.message.toLowerCase() : ''
-
-  if (message.includes('not connected')) {
-    return 'Connect Sphere first.'
-  }
-
-  if (message.includes('reject') || message.includes('cancel') || message.includes('denied')) {
-    return 'The request was not approved in Sphere.'
-  }
-
-  if (message.includes('insufficient')) {
-    return 'Not enough balance for this send.'
-  }
-
-  if (message.includes('recipient')) {
-    return 'The recipient could not be resolved.'
-  }
-
-  return 'Sphere did not complete the request. Try again.'
 }
 
 function newActionId(): string {

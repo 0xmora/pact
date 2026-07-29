@@ -4,6 +4,7 @@ import type { PactCard, VaultContent } from '../lib/types'
 import { formatTokenAmount, isValidHumanAmount, toBaseUnits } from '../lib/amounts'
 import { buildSignedPayload, LIMITS, PACT_VERSION } from '../lib/pact'
 import { verifySignedMessage } from '../lib/verify'
+import { friendlyIntentError, isUserRejectedError } from '../lib/sphereErrors'
 import {
   MECHANICS,
   TEMPLATE_CATEGORIES,
@@ -265,13 +266,13 @@ export function CreateModal({ sphere, onClose, onCreated }: CreateModalProps) {
 
       onCreated(card, vaultContent)
     } catch (error) {
-      const message = error instanceof Error ? error.message.toLowerCase() : ''
-
-      if (message.includes('reject') || message.includes('cancel') || message.includes('denied')) {
-        setFormError('Signing was not approved in Sphere. Nothing was created.')
-      } else {
-        setFormError('Signing did not complete. Check Sphere and try again.')
-      }
+      // Signing moves no funds, so an unknown outcome is safe to retry here:
+      // a lost signature simply means no card was created.
+      setFormError(
+        isUserRejectedError(error)
+          ? 'Signing was not approved in Sphere. Nothing was created.'
+          : friendlyIntentError(error),
+      )
     } finally {
       setIsSigning(false)
     }

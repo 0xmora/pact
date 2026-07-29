@@ -83,6 +83,7 @@ Drop winners are not hand-picked unless the creator chooses to:
 | Tokens | Real wallet assets via `sphere_getAssets`; amounts converted with BigInt math |
 | Peers | `sphere_resolve` before every reward and manual delivery |
 | Live payments | `transfer:incoming` subscription, reconciled against `sphere_getHistory` |
+| Lock lifecycle | Connect 2.1: `wallet:locked` keeps the session alive, `wallet:unlocked` resumes it, `wallet:disconnected` tears it down. Older 2.0 wallets are feature-detected via `client.walletProtocol` and fall back to disconnect-on-lock |
 | Fair draws | Entrants from `sphere_getConversations` / `sphere_getMessages`; winners seeded by a deterministic wallet signature |
 | Attestations | Co-signatures collected from the inbox and verified locally by key recovery |
 
@@ -96,7 +97,7 @@ Every verified card can be shared three ways: a **signed link** (self-verifying 
 
 **Prerequisites**
 
-- **Node.js 20+** and npm
+- **Node.js 22+** and npm (the Sphere SDK declares `engines.node >= 22`)
 - A **Sphere wallet** on **Unicity testnet2** with a little testnet UCT (needed only to *create* or *pay* a Pact; browsing and verifying cards needs no wallet)
 
 **Install and run**
@@ -151,6 +152,7 @@ Where an agent *would* fit is already built and isolated. Vault delivery is expr
 - **Payment coverage is enforced.** A vault code is only auto-delivered when the received amount covers the price in the correct coin; gate refunds never exceed what actually arrived.
 - **Feed integrity.** Card updates (close / delete / spots-left) are accepted only from the key that first published the card, so third parties cannot censor or alter someone else's card.
 - **BigInt-only token math.** No floating point anywhere near an amount.
+- **Wallet failures are classified by code, never by message text.** One table in [`src/lib/sphereErrors.ts`](src/lib/sphereErrors.ts) decides what every flow tells the user. `INTENT_OUTCOME_UNKNOWN` (4201) — the intent reached the wallet and the answer was lost — is never presented as "try again" and never auto-retried, because a resend is exactly how a payment goes out twice.
 - **Strict headers on Vercel** ([`vercel.json`](vercel.json)): CSP, `frame-ancestors` limited to Sphere, HSTS, `nosniff`, referrer policy.
 - **Vault content is local-only** and is never part of a card, a feed event, or a share link.
 - **Link safety.** Only parser-validated `https:` URLs in pact text become clickable, so `javascript:` and lookalike schemes can never render as links; all outbound links use `noopener noreferrer`. No `innerHTML`, no `eval`.

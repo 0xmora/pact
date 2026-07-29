@@ -24,6 +24,7 @@ import { templateLabel } from './lib/templates'
 import { buildDeliveryDm, mergeClaims } from './lib/claims'
 import { collectUnlockPayments, mergeIncoming } from './lib/history'
 import { nextDeliverable, slotsLeft } from './lib/delivery'
+import { isOutcomeUnknownError } from './lib/sphereErrors'
 import { importFromHash } from './lib/share'
 import {
   loadActions,
@@ -257,7 +258,7 @@ function App() {
 
   async function deliverToBuyer(
     record: IncomingRecord,
-  ): Promise<'sent' | 'skipped' | 'rejected'> {
+  ): Promise<'sent' | 'skipped' | 'rejected' | 'unknown'> {
     if (deliverInFlight.current) {
       return 'skipped'
     }
@@ -324,7 +325,15 @@ function App() {
           : `Delivered to ${displayLabel}.`,
       )
       return 'sent'
-    } catch {
+    } catch (error) {
+      if (isOutcomeUnknownError(error)) {
+        // The DM reached the wallet and the answer was lost, so it may already
+        // be in the buyer's inbox. Stay marked as processed: auto-delivery must
+        // not re-fire on its own. The creator reconciles in Sphere and can
+        // still deliver by hand from the card if it never arrived.
+        return 'unknown'
+      }
+
       // Wallet didn't approve (or popup blocked): leave it for another attempt.
       processedIncomingRef.current.delete(record.id)
       return 'rejected'
@@ -381,6 +390,12 @@ function App() {
     void deliverToBuyer(pending).then((result) => {
       if (result === 'rejected') {
         pushToast(`Payment from ${displayLabel}, deliver it from the ✍ badge by your profile.`)
+      }
+
+      if (result === 'unknown') {
+        pushToast(
+          `Sphere lost track of the delivery to ${displayLabel}. Check your Sphere messages before sending it again.`,
+        )
       }
     })
     // deliverToBuyer is guarded by the in-flight + processed refs, so the
@@ -519,6 +534,10 @@ function App() {
       if (result === 'rejected') {
         pushToast('That delivery needs your approval in Sphere.')
       }
+
+      if (result === 'unknown') {
+        pushToast('Sphere lost track of that delivery. Check your Sphere messages before retrying.')
+      }
     } finally {
       setDeliverBusy(false)
     }
@@ -534,6 +553,13 @@ function App() {
 
         if (result === 'rejected') {
           pushToast('Delivery needs your approval in Sphere. Stopped here.')
+          break
+        }
+
+        // Unknown outcome: stop the batch rather than walk on. Every later
+        // delivery is still queued, and the creator reconciles this one first.
+        if (result === 'unknown') {
+          pushToast('Sphere lost track of that delivery. Check your Sphere messages. Stopped here.')
           break
         }
       }
@@ -1137,6 +1163,15 @@ function App() {
           )}
         </div>
       </header>
+
+      {/* Connect 2.1 keeps the session alive through a lock, so the app stays
+       *  usable for browsing and verifying while every wallet call refuses. */}
+      {sphere.isWalletLocked ? (
+        <div className="locked-banner" role="status">
+          <strong>Sphere is locked.</strong> Unlock your wallet to sign, send, and deliver —
+          browsing and signature checks keep working, and your session stays connected.
+        </div>
+      ) : null}
 
       {view === 'explore' || view === 'mine' ? (
         <div className="toolbar">
